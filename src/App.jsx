@@ -1,5 +1,5 @@
 // =============================================================================
-//  校園資訊 APP - version 5.41 (放學方式修復 + 教職員介面優化版)
+//  校園資訊 APP - version 5.42 (放學方式修復 + 教職員介面 + 學生查詢 優化版)
 // =============================================================================
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { 
@@ -242,8 +242,43 @@ const StatsView = ({ masterList, activities, queryLogs, onBack }) => {
     // 學生時數篩選模式 ('all': 全部, 'hasHours': 僅有時數, 'zeroHours': 僅0時數)
     const [zeroHourFilter, setZeroHourFilter] = useState('all');
 
-    const toggleSelection = (actName) => { 
-        if (!actName) return; 
+    // 🌟 【新增：學生搜尋與結果 State】
+    const [logSearchName, setLogSearchName] = useState('');
+
+        // 🌟 【新增：根據輸入名字篩選學生的活動班名單】
+        const searchedStudentActs = useMemo(() => {
+            if (!logSearchName.trim()) return [];
+            const searchKeyword = logSearchName.trim();
+            
+            // 篩選 verifiedName 或 rawName 包含搜尋關鍵字的活動紀錄
+            return activities.filter(act => {
+                const name = act.verifiedName || act.rawName || '';
+                return name.includes(searchKeyword);
+            });
+        }, [activities, logSearchName]);
+    
+        // 🌟 【新增：匯出該學生名單為 CSV 函式】
+        const exportSearchedStudentCSV = () => {
+            if (searchedStudentActs.length === 0) return alert("沒有資料可匯出");
+            
+            const exportData = searchedStudentActs.map(act => ({
+                '班別': act.verifiedClass || act.rawClass || '',
+                '座號': act.verifiedClassNo || act.rawClassNo || '',
+                '學生姓名': act.verifiedName || act.rawName || '',
+                '活動班名稱': act.activity || '',
+                '上課時間': act.time || '',
+                '地點': act.location || '',
+                '日期/堂數': act.dateText || '',
+                '放學方式': act.dismissalMethod === '自' ? '自行回家' : (act.dismissalMethod === '家' ? '家長接送' : '未設定')
+            }));
+            
+            exportToCSV(exportData, `學生_${logSearchName.trim()}_參與活動名單`);
+        };
+    
+        const toggleSelection = (actName) => { 
+            if (!actName) return; 
+    
+
         const newSet = new Set(selectedActs); 
         if (newSet.has(actName)) newSet.delete(actName); 
         else newSet.add(actName); 
@@ -732,27 +767,97 @@ const StatsView = ({ masterList, activities, queryLogs, onBack }) => {
                 )}
 
                 {/* 3. 系統紀錄分頁 */}
-                {statsViewMode === 'logs' && (
-                    <div className="bg-white border rounded-xl overflow-hidden">
-                        <div className="p-4 bg-slate-50 border-b"><h3 className="font-bold text-slate-700">查詢日誌 (Audit Log)</h3></div>
-                        <table className="w-full text-sm text-left">
-                            <thead className="bg-slate-100 text-slate-500"><tr><th className="p-3">日期</th><th className="p-3">時間</th><th className="p-3">查詢班別</th><th className="p-3">學生姓名</th><th className="p-3">結果</th></tr></thead>
-                            <tbody>
-                                {queryLogs.length > 0 ? queryLogs.map((log, i) => (
-                                    <tr key={i} className="border-b last:border-0 hover:bg-white">
-                                        <td className="p-3 text-slate-600">{log.dateStr}</td>
-                                        <td className="p-3 font-mono text-slate-500 text-xs">{log.timeStr}</td>
-                                        <td className="p-3 font-bold text-slate-800">{log.class} ({log.classNo})</td>
-                                        <td className="p-3">{log.name}</td>
-                                        <td className="p-3">{log.success ? <span className="text-green-600 text-xs bg-green-100 px-2 py-1 rounded">成功</span> : <span className="text-red-500 text-xs">無記錄</span>}</td>
+                                {/* 3. 系統紀錄分頁 - 改寫為學生活動搜尋 */}
+                                {statsViewMode === 'logs' && (
+                    <div className="bg-white border rounded-xl overflow-hidden p-6 space-y-6">
+                        <div className="border-b pb-4">
+                            <h3 className="font-bold text-lg text-slate-700">學生現時參加活動班查詢</h3>
+                            <p className="text-slate-400 text-xs">輸入學生中文或英文姓名，快速列出其目前參與的所有活動班明細</p>
+                        </div>
+
+                        {/* 搜尋欄 */}
+                        <div className="flex gap-2 max-w-md">
+                            <div className="flex-1 bg-slate-50 border rounded-lg flex items-center px-3 py-2 focus-within:ring-2 focus-within:ring-blue-500">
+                                <Search size={18} className="text-slate-400 mr-2" />
+                                <input 
+                                    type="text" 
+                                    placeholder="輸入學生姓名 (例如：温小文)..." 
+                                    className="bg-transparent outline-none w-full text-sm text-slate-800" 
+                                    value={logSearchName} 
+                                    onChange={(e) => setLogSearchName(e.target.value)} 
+                                />
+                            </div>
+                            {logSearchName && (
+                                <button 
+                                    onClick={() => setLogSearchName('')}
+                                    className="text-xs text-slate-500 hover:text-slate-800 px-2"
+                                >
+                                    清除
+                                </button>
+                            )}
+                        </div>
+
+                        {/* 篩選結果列表 */}
+                        <div className="border rounded-xl overflow-hidden">
+                            <table className="w-full text-sm text-left">
+                                <thead className="bg-slate-100 text-slate-600 font-bold">
+                                    <tr>
+                                        <th className="p-3">學生</th>
+                                        <th className="p-3">活動名稱</th>
+                                        <th className="p-3">時間</th>
+                                        <th className="p-3">地點</th>
+                                        <th className="p-3">日期/備註</th>
+                                        <th className="p-3">放學方式</th>
                                     </tr>
-                                )) : (
-                                    <tr><td colSpan="5" className="p-8 text-center text-slate-400">暫無查詢紀錄</td></tr>
-                                )}
-                            </tbody>
-                        </table>
+                                </thead>
+                                <tbody className="divide-y divide-slate-100">
+                                    {searchedStudentActs.length > 0 ? (
+                                        searchedStudentActs.map((act, i) => (
+                                            <tr key={i} className="hover:bg-slate-50 transition-colors">
+                                                <td className="p-3">
+                                                    <div className="font-bold text-slate-800">{act.verifiedClass || act.rawClass} ({act.verifiedClassNo || act.rawClassNo})</div>
+                                                    <div className="text-slate-500 text-xs">{act.verifiedName || act.rawName}</div>
+                                                </td>
+                                                <td className="p-3 font-bold text-blue-700">{act.activity}</td>
+                                                <td className="p-3 text-xs text-slate-600">{act.time}</td>
+                                                <td className="p-3 text-xs text-slate-600">{act.location}</td>
+                                                <td className="p-3 text-xs text-slate-500">{act.dateText}</td>
+                                                <td className="p-3">
+                                                    {act.dismissalMethod === '自' && (
+                                                        <span className="bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] px-2 py-0.5 rounded font-bold">🚶‍♂️ 自</span>
+                                                    )}
+                                                    {act.dismissalMethod === '家' && (
+                                                        <span className="bg-amber-50 text-amber-700 border border-amber-200 text-[11px] px-2 py-0.5 rounded font-bold">👨‍👩‍👧 家</span>
+                                                    )}
+                                                    {!act.dismissalMethod && <span className="text-slate-300">-</span>}
+                                                </td>
+                                            </tr>
+                                        ))
+                                    ) : (
+                                        <tr>
+                                            <td colSpan="6" className="p-8 text-center text-slate-400 italic">
+                                                {logSearchName.trim() ? '找不到該學生的活動紀錄' : '請在上方輸入框輸入學生姓名進行查詢'}
+                                            </td>
+                                        </tr>
+                                    )}
+                                </tbody>
+                            </table>
+                        </div>
+
+                        {/* 最底部匯出 CSV 選項 */}
+                        {searchedStudentActs.length > 0 && (
+                            <div className="flex justify-end pt-4 border-t">
+                                <button 
+                                    onClick={exportSearchedStudentCSV}
+                                    className="bg-green-600 text-white px-5 py-2.5 rounded-lg text-sm font-bold flex items-center hover:bg-green-700 shadow-md transition active:scale-95"
+                                >
+                                    <Download size={16} className="mr-2" /> 匯出該學生的活動名單 (.csv)
+                                </button>
+                            </div>
+                        )}
                     </div>
                 )}
+
                 
                 {/* 4. 學生監測分頁 */}
                 {statsViewMode === 'students' && (
@@ -1797,7 +1902,7 @@ const handleAttendanceChangeDirectly = async (id, newStatus, targetDate) => {
                 </div>
 
                 <div className="mt-4 text-center text-xs text-slate-400 font-mono tracking-wider">
-                    version 5.41
+                    version 5.42
                 </div>
             </div>
         </div>
