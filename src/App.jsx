@@ -1,5 +1,5 @@
 // =============================================================================
-//  校園資訊 APP - version 5.42 (放學方式修復 + 教職員介面 + 學生查詢 優化版)
+//  校園資訊 APP - version 5.43 (放學方式修復 + 教職員介面 + 學生查詢 優化版)
 // =============================================================================
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { 
@@ -245,35 +245,45 @@ const StatsView = ({ masterList, activities, queryLogs, onBack }) => {
     // 🌟 【新增：學生搜尋與結果 State】
     const [logSearchName, setLogSearchName] = useState('');
 
-        // 🌟 【新增：根據輸入名字篩選學生的活動班名單】
-        const searchedStudentActs = useMemo(() => {
-            if (!logSearchName.trim()) return [];
-            const searchKeyword = logSearchName.trim();
-            
-            // 篩選 verifiedName 或 rawName 包含搜尋關鍵字的活動紀錄
-            return activities.filter(act => {
-                const name = act.verifiedName || act.rawName || '';
-                return name.includes(searchKeyword);
-            });
-        }, [activities, logSearchName]);
     
-        // 🌟 【新增：匯出該學生名單為 CSV 函式】
-        const exportSearchedStudentCSV = () => {
-            if (searchedStudentActs.length === 0) return alert("沒有資料可匯出");
-            
-            const exportData = searchedStudentActs.map(act => ({
-                '班別': act.verifiedClass || act.rawClass || '',
-                '座號': act.verifiedClassNo || act.rawClassNo || '',
-                '學生姓名': act.verifiedName || act.rawName || '',
-                '活動班名稱': act.activity || '',
-                '上課時間': act.time || '',
-                '地點': act.location || '',
-                '日期/堂數': act.dateText || '',
-                '放學方式': act.dismissalMethod === '自' ? '自行回家' : (act.dismissalMethod === '家' ? '家長接送' : '未設定')
-            }));
-            
-            exportToCSV(exportData, `學生_${logSearchName.trim()}_參與活動名單`);
-        };
+    // 🌟 【修改：支持輸入 "all" 顯示全部或按名字篩選學生的活動班名單】
+    const searchedStudentActs = useMemo(() => {
+        const searchKeyword = logSearchName.trim();
+        if (!searchKeyword) return [];
+        
+        // 如果輸入 "all" (不分大小寫)，直接返回所有活動紀錄
+        if (searchKeyword.toLowerCase() === 'all') {
+            return activities;
+        }
+        
+        // 否則，篩選 verifiedName 或 rawName 包含搜尋關鍵字的活動紀錄
+        return activities.filter(act => {
+            const name = act.verifiedName || act.rawName || '';
+            return name.includes(searchKeyword);
+        });
+    }, [activities, logSearchName]);
+
+    // 🌟 【修改：匯出 CSV 函式（支援 all 匯出全部資料）】
+    const exportSearchedStudentCSV = () => {
+        if (searchedStudentActs.length === 0) return alert("沒有資料可匯出");
+        
+        const exportData = searchedStudentActs.map(act => ({
+            '班別': act.verifiedClass || act.rawClass || '',
+            '座號': act.verifiedClassNo || act.rawClassNo || '',
+            '學生姓名': act.verifiedName || act.rawName || '',
+            '活動班名稱': act.activity || '',
+            '上課時間': act.time || '',
+            '地點': act.location || '',
+            '日期/堂數': act.dateText || '',
+            '放學方式': act.dismissalMethod === '自' ? '自行回家' : (act.dismissalMethod === '家' ? '家長接送' : '未設定')
+        }));
+        
+        const searchKeyword = logSearchName.trim();
+        const fileNameSuffix = searchKeyword.toLowerCase() === 'all' ? '所有學生' : logSearchName.trim();
+        
+        exportToCSV(exportData, `學生_${fileNameSuffix}_參與活動名單`);
+    };
+
     
         const toggleSelection = (actName) => { 
             if (!actName) return; 
@@ -1902,7 +1912,7 @@ const handleAttendanceChangeDirectly = async (id, newStatus, targetDate) => {
                 </div>
 
                 <div className="mt-4 text-center text-xs text-slate-400 font-mono tracking-wider">
-                    version 5.42
+                    version 5.43
                 </div>
             </div>
         </div>
