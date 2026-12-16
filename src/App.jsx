@@ -1140,8 +1140,12 @@ const RealTimeAttendanceCell = ({ act, handleAttendanceChange, staffDateFilter, 
 // -----------------------------------------------------------------------------
 // MAIN APP COMPONENT
 // -----------------------------------------------------------------------------
+const KIOSK_IDLE_TIMEOUT_SEC = 20;
+
 const App = () => {
-  const [currentView, setCurrentView] = useState('student'); 
+  const [currentView, setCurrentView] = useState('cover'); 
+  const [idleSecondsLeft, setIdleSecondsLeft] = useState(KIOSK_IDLE_TIMEOUT_SEC);
+  const lastActivityRef = useRef(Date.now());
   
   // ==========================================
   // 版本 1.5: 在網頁頁籤 (Tab) 加入 Star Emoji
@@ -1366,6 +1370,56 @@ const handleAttendanceChangeDirectly = async (id, newStatus, targetDate) => {
       return () => clearInterval(timer);
   }, []);
 
+  // KIOSK 私隱保護：學生查詢頁面及結果頁面閒置 20 秒自動清除資料並返回封頁
+  const resetToCover = () => {
+      setStudentResult(null);
+      setSelectedClassNo('');
+      setSelectedClass('1A');
+      setCurrentView('cover');
+      setIdleSecondsLeft(KIOSK_IDLE_TIMEOUT_SEC);
+      lastActivityRef.current = Date.now();
+  };
+
+  useEffect(() => {
+      const isKioskActiveView = currentView === 'student' || currentView === 'kiosk_result';
+      if (!isKioskActiveView) {
+          setIdleSecondsLeft(KIOSK_IDLE_TIMEOUT_SEC);
+          return;
+      }
+
+      lastActivityRef.current = Date.now();
+      setIdleSecondsLeft(KIOSK_IDLE_TIMEOUT_SEC);
+
+      const handleUserActivity = () => {
+          lastActivityRef.current = Date.now();
+          setIdleSecondsLeft((prev) => (prev === KIOSK_IDLE_TIMEOUT_SEC ? prev : KIOSK_IDLE_TIMEOUT_SEC));
+      };
+
+      const activityEvents = ['pointerdown', 'mousedown', 'mousemove', 'touchstart', 'touchmove', 'keydown', 'click'];
+      activityEvents.forEach((evt) => window.addEventListener(evt, handleUserActivity, { passive: true }));
+      window.addEventListener('scroll', handleUserActivity, { capture: true, passive: true });
+
+      const interval = setInterval(() => {
+          const elapsedSec = Math.floor((Date.now() - lastActivityRef.current) / 1000);
+          const remaining = KIOSK_IDLE_TIMEOUT_SEC - elapsedSec;
+          if (remaining <= 0) {
+              setStudentResult(null);
+              setSelectedClassNo('');
+              setSelectedClass('1A');
+              setCurrentView('cover');
+              setIdleSecondsLeft(KIOSK_IDLE_TIMEOUT_SEC);
+          } else {
+              setIdleSecondsLeft(remaining);
+          }
+      }, 500);
+
+      return () => {
+          activityEvents.forEach((evt) => window.removeEventListener(evt, handleUserActivity));
+          window.removeEventListener('scroll', handleUserActivity, { capture: true });
+          clearInterval(interval);
+      };
+  }, [currentView]);
+
   // ---------------------------------------------------------------------------
   // AUTH ACTIONS
   // ---------------------------------------------------------------------------
@@ -1382,7 +1436,7 @@ const handleAttendanceChangeDirectly = async (id, newStatus, targetDate) => {
   const handleLogout = async () => {
       await signOut(auth);
       setUser(null);
-      setCurrentView('student');
+      resetToCover();
       setStaffUnlocked(false);
       setStaffPasswordInput('');
   };
@@ -1846,7 +1900,7 @@ const handleAttendanceChangeDirectly = async (id, newStatus, targetDate) => {
   // -------------------------------------------------------------------------
   const renderTopNavBar = () => (
     <div className="bg-slate-900 text-white p-3 flex justify-between items-center shadow-md sticky top-0 z-50">
-        <div className="flex items-center space-x-2 cursor-pointer" onClick={() => { setCurrentView('student'); setStaffUnlocked(false); setStaffPasswordInput(''); }}>
+        <div className="flex items-center space-x-2 cursor-pointer" onClick={() => { resetToCover(); setStaffUnlocked(false); setStaffPasswordInput(''); }}>
             <div className="w-8 h-8 bg-orange-500 rounded-full flex items-center justify-center font-bold text-sm">佛</div>
             <span className="font-bold text-lg tracking-wide hidden sm:block">香海正覺蓮社佛教正覺蓮社學校</span>
         </div>
@@ -1857,7 +1911,7 @@ const handleAttendanceChangeDirectly = async (id, newStatus, targetDate) => {
         </div>
 
         <div className="flex space-x-1">
-            <button onClick={() => { setCurrentView('student'); setStaffUnlocked(false); setStaffPasswordInput(''); }} className={`px-4 py-2 rounded-lg flex items-center text-sm transition-all ${currentView === 'student' || currentView === 'kiosk_result' ? 'bg-orange-600 text-white font-bold shadow-lg' : 'text-slate-400 hover:text-white hover:bg-slate-800'}`}><User size={16} className="mr-2" /> 學生</button>
+            <button onClick={() => { resetToCover(); setStaffUnlocked(false); setStaffPasswordInput(''); }} className={`px-4 py-2 rounded-lg flex items-center text-sm transition-all ${currentView === 'cover' || currentView === 'student' || currentView === 'kiosk_result' ? 'bg-orange-600 text-white font-bold shadow-lg' : 'text-slate-400 hover:text-white hover:bg-slate-800'}`}><Home size={16} className="mr-2" /> 主頁查詢</button>
             
             {/* 版本 1.4: 教職員按鈕僅在 user 存在 (Admin 登入後) 顯示 */}
             {user && (
@@ -1867,6 +1921,60 @@ const handleAttendanceChangeDirectly = async (id, newStatus, targetDate) => {
             <button onClick={() => { setCurrentView('admin'); setStaffUnlocked(false); setStaffPasswordInput(''); }} className={`px-4 py-2 rounded-lg flex items-center text-sm transition-all ${currentView === 'admin' ? 'bg-slate-700 text-white font-bold shadow-lg ring-1 ring-slate-500' : 'text-slate-400 hover:text-white hover:bg-slate-800'}`}>
                 {user ? <Shield size={16} className="mr-2 text-green-400" /> : <Lock size={16} className="mr-2" />} {user ? '管理員控制台' : '管理員登入'}
             </button>
+        </div>
+    </div>
+  );
+
+  const renderCoverView = () => (
+    <div className="flex-1 flex flex-col items-center justify-center relative overflow-hidden bg-gradient-to-br from-orange-50 via-amber-50/50 to-white px-6 py-10 select-none">
+        {/* 背景裝飾光暈 */}
+        <div className="pointer-events-none absolute -top-24 -left-24 w-96 h-96 bg-orange-200/40 rounded-full blur-3xl" />
+        <div className="pointer-events-none absolute -bottom-24 -right-24 w-96 h-96 bg-amber-200/40 rounded-full blur-3xl" />
+
+        <div className="relative z-10 w-full max-w-2xl flex flex-col items-center text-center">
+            {/* 校徽與標題區 */}
+            <div className="w-20 h-20 sm:w-24 sm:h-24 bg-gradient-to-br from-orange-500 to-amber-600 rounded-full flex items-center justify-center text-white text-4xl sm:text-5xl font-extrabold shadow-xl mb-6 ring-4 ring-orange-100">
+                佛
+            </div>
+            <p className="text-base sm:text-xl font-bold text-orange-700 tracking-widest mb-2">
+                香海正覺蓮社佛教正覺蓮社學校
+            </p>
+            <h1 className="text-4xl sm:text-6xl font-extrabold text-slate-900 tracking-wider mb-3">
+                課外活動查詢系統
+            </h1>
+            <p className="text-sm sm:text-base text-slate-500 tracking-wide mb-12">
+                Extracurricular Activity Inquiry Kiosk
+            </p>
+
+            {/* 正中間「進入」按鈕 */}
+            <button
+                onClick={() => {
+                    setStudentResult(null);
+                    setSelectedClassNo('');
+                    setSelectedClass('1A');
+                    setCurrentView('student');
+                }}
+                className="group relative inline-flex items-center justify-center px-20 py-7 sm:px-28 sm:py-9 rounded-full bg-gradient-to-r from-orange-500 to-orange-600 hover:from-orange-600 hover:to-orange-700 active:scale-95 text-white text-4xl sm:text-5xl font-extrabold tracking-[0.25em] shadow-[0_20px_50px_rgba(234,88,12,0.35)] hover:shadow-[0_24px_60px_rgba(234,88,12,0.45)] transition-all duration-200 ring-8 ring-orange-100/80 cursor-pointer"
+            >
+                <span className="pl-[0.25em]">進入</span>
+                <ArrowRight size={40} strokeWidth={3} className="ml-3 transition-transform duration-200 group-hover:translate-x-2" />
+            </button>
+
+            {/* 實時日期時間顯示 */}
+            <div className="mt-14 bg-white/80 backdrop-blur-sm border border-orange-100 rounded-2xl px-8 py-4 shadow-sm">
+                <div className="text-sm sm:text-base text-slate-500 font-medium">
+                    {currentDateTime.toLocaleDateString('zh-HK', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}
+                </div>
+                <div className="text-3xl sm:text-4xl font-bold text-slate-800 font-mono tracking-wider mt-1">
+                    {currentDateTime.toLocaleTimeString('zh-HK')}
+                </div>
+            </div>
+
+            {/* 私隱保護提示 */}
+            <div className="mt-6 flex items-center text-xs sm:text-sm text-slate-400">
+                <Shield size={15} className="mr-1.5 text-orange-400" />
+                <span>查詢後閒置 {KIOSK_IDLE_TIMEOUT_SEC} 秒將自動返回主頁，以保障學生私隱</span>
+            </div>
         </div>
     </div>
   );
@@ -1886,7 +1994,21 @@ const handleAttendanceChangeDirectly = async (id, newStatus, targetDate) => {
         <div className="flex-1 flex flex-col bg-gradient-to-b from-orange-50 to-white">
             <div className="flex-1 flex flex-col items-center justify-center p-4">
                 <div className="w-full max-w-4xl bg-white p-8 rounded-3xl shadow-xl border border-orange-100">
-                    <div className="text-center mb-6"><h1 className="text-2xl font-bold text-slate-800">課外活動查詢</h1><p className="text-slate-500">請輸入你的班別及學號</p></div>
+                    <div className="flex items-center justify-between mb-6">
+                        <button
+                            onClick={resetToCover}
+                            className="flex items-center text-slate-500 hover:text-orange-600 bg-slate-100 hover:bg-orange-50 px-4 py-2 rounded-full text-sm font-bold transition"
+                        >
+                            <Home size={16} className="mr-1.5" /> 返回封頁
+                        </button>
+                        <div className="text-center">
+                            <h1 className="text-2xl font-bold text-slate-800">課外活動查詢</h1>
+                            <p className="text-slate-500 text-sm">請輸入你的班別及學號</p>
+                        </div>
+                        <div className={`flex items-center text-xs font-bold px-3 py-1.5 rounded-full border transition-colors ${idleSecondsLeft <= 5 ? 'bg-red-50 text-red-600 border-red-200 animate-pulse' : 'bg-slate-50 text-slate-500 border-slate-200'}`}>
+                            <Clock size={14} className="mr-1" /> {idleSecondsLeft}秒後返回主頁
+                        </div>
+                    </div>
                     
                     <div className="mb-6">
                         <label className="block text-slate-400 text-sm mb-2 font-bold uppercase tracking-wider">班別 Class</label>
@@ -2241,7 +2363,16 @@ const handleAttendanceChangeDirectly = async (id, newStatus, targetDate) => {
 
     return (
        <div className="flex-1 bg-slate-800 flex flex-col font-sans text-white h-screen overflow-hidden">
-           <div className="p-4 flex items-center justify-between bg-slate-900 shadow-md shrink-0"><h2 className="text-xl font-bold text-slate-300">活動日程表</h2><button onClick={() => { setCurrentView('student'); setStudentResult(null); setSelectedClassNo(''); }} className="bg-white/10 px-4 py-2 rounded-full flex items-center text-sm backdrop-blur-md hover:bg-white/20 transition"><ArrowLeft size={20} className="mr-1" /> 返回</button></div>
+           <div className="p-4 flex items-center justify-between bg-slate-900 shadow-md shrink-0">
+               <h2 className="text-xl font-bold text-slate-300">活動日程表</h2>
+               <div className="flex items-center space-x-3">
+                   <div className={`flex items-center text-xs sm:text-sm font-bold px-3 py-1.5 rounded-full border transition-colors ${idleSecondsLeft <= 5 ? 'bg-red-500/20 text-red-300 border-red-400/50 animate-pulse' : 'bg-white/10 text-slate-300 border-white/15'}`}>
+                       <Clock size={15} className="mr-1.5" /> {idleSecondsLeft} 秒後自動返回主頁
+                   </div>
+                   <button onClick={() => { setCurrentView('student'); setStudentResult(null); setSelectedClassNo(''); }} className="bg-white/10 px-4 py-2 rounded-full flex items-center text-sm backdrop-blur-md hover:bg-white/20 transition"><ArrowLeft size={20} className="mr-1" /> 重新查詢</button>
+                   <button onClick={resetToCover} className="bg-orange-600 px-4 py-2 rounded-full flex items-center text-sm font-bold hover:bg-orange-700 transition"><Home size={18} className="mr-1.5" /> 返回封頁</button>
+               </div>
+           </div>
            <div className="px-8 pt-6 pb-2 shrink-0"><h1 className="text-4xl font-bold">{selectedClass}班 ({selectedClassNo})號 <span className="text-orange-400">{currentStudent ? currentStudent.chiName : ''}</span></h1><p className="text-slate-400 mt-1">未來一週活動概覽</p></div>
            <div className="flex-1 px-8 pb-8 overflow-y-auto"><div className="space-y-6 mt-4">{upcomingDays.map((dayItem) => {
                const dayActivities = studentResult ? studentResult.filter(act => { if (act.specificDates && act.specificDates.length > 0) { return act.specificDates.includes(dayItem.dateString); } return act.dayIds && act.dayIds.includes(dayItem.dayId); }) : [];
@@ -2785,6 +2916,7 @@ const handleAttendanceChangeDirectly = async (id, newStatus, targetDate) => {
   return (
     <div className="min-h-screen flex flex-col bg-slate-100 font-sans">
       {renderTopNavBar()}
+      {currentView === 'cover' && renderCoverView()}
       {currentView === 'student' && renderStudentView()}
       {currentView === 'kiosk_result' && renderKioskResultView()}
       {currentView === 'staff' && (user ? renderStaffView() : renderLoginView())}
