@@ -1141,6 +1141,7 @@ const RealTimeAttendanceCell = ({ act, handleAttendanceChange, staffDateFilter, 
 // MAIN APP COMPONENT
 // -----------------------------------------------------------------------------
 const KIOSK_IDLE_TIMEOUT_SEC = 20;
+const SCHOOL_LOGO_URL = "https://res.cloudinary.com/hjhjdlhk/image/upload/f_auto/q_auto/school_logo_mid.png";
 
 const App = () => {
   const [currentView, setCurrentView] = useState('cover'); 
@@ -1901,7 +1902,11 @@ const handleAttendanceChangeDirectly = async (id, newStatus, targetDate) => {
   const renderTopNavBar = () => (
     <div className="bg-slate-900 text-white p-3 flex justify-between items-center shadow-md sticky top-0 z-50">
         <div className="flex items-center space-x-2 cursor-pointer" onClick={() => { resetToCover(); setStaffUnlocked(false); setStaffPasswordInput(''); }}>
-            <div className="w-8 h-8 bg-orange-500 rounded-full flex items-center justify-center font-bold text-sm">佛</div>
+            <img
+                src={SCHOOL_LOGO_URL}
+                alt="香海正覺蓮社佛教正覺蓮社學校校徽"
+                className="w-9 h-9 rounded-full object-contain bg-white p-0.5 shadow-sm"
+            />
             <span className="font-bold text-lg tracking-wide hidden sm:block">香海正覺蓮社佛教正覺蓮社學校</span>
         </div>
         
@@ -1933,8 +1938,12 @@ const handleAttendanceChangeDirectly = async (id, newStatus, targetDate) => {
 
         <div className="relative z-10 w-full max-w-2xl flex flex-col items-center text-center">
             {/* 校徽與標題區 */}
-            <div className="w-20 h-20 sm:w-24 sm:h-24 bg-gradient-to-br from-orange-500 to-amber-600 rounded-full flex items-center justify-center text-white text-4xl sm:text-5xl font-extrabold shadow-xl mb-6 ring-4 ring-orange-100">
-                佛
+            <div className="w-24 h-24 sm:w-28 sm:h-28 bg-white rounded-full flex items-center justify-center shadow-xl mb-6 ring-4 ring-orange-100 p-2 overflow-hidden">
+                <img
+                    src={SCHOOL_LOGO_URL}
+                    alt="香海正覺蓮社佛教正覺蓮社學校校徽"
+                    className="w-full h-full object-contain"
+                />
             </div>
             <p className="text-base sm:text-xl font-bold text-orange-700 tracking-widest mb-2">
                 香海正覺蓮社佛教正覺蓮社學校
